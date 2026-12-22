@@ -132,20 +132,6 @@
         #live-member-leave-btn { display: none; position: fixed; top: 8px; right: 8px; z-index: 100001; border: 0; border-radius: 7px; padding: 9px 12px; background: #e67e22; color: #fff; font-weight: 700; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.25); cursor: pointer; }
         body.live-member-lock #live-member-leave-btn { display: block; }
 
-        /* Floating calculator: rendered only inside Weight Details. */
-        #weight-calculator-fab { position: fixed; right: 14px; bottom: 58px; z-index: 9000; width: 48px; height: 48px; border: 0; border-radius: 50%; background: rgba(44,94,67,.88); color: #fff; font-size: 16px; line-height: 1.02; letter-spacing: 1px; display: flex; align-items: center; justify-content: center; text-align: center; box-shadow: 0 3px 10px rgba(0,0,0,.28); cursor: grab; touch-action: none; user-select: none; }
-        #weight-calculator-fab:active { cursor: grabbing; }
-        #weight-calculator-panel { position: fixed; right: 14px; bottom: 114px; z-index: 9001; width: min(290px, calc(100vw - 28px)); padding: 12px; border: 1px solid rgba(185,201,191,.85); border-radius: 12px; background: rgba(255,255,255,.70); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); box-shadow: 0 8px 24px rgba(0,0,0,.20); box-sizing: border-box; }
-        #weight-calculator-panel[hidden], #weight-calculator-fab[hidden] { display: none !important; }
-        .weight-calc-display { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid rgba(185,201,191,.8); border-radius: 7px; background: rgba(245,248,246,.72); color: #1d2b24; text-align: right; font-size: 22px; font-weight: 700; margin-bottom: 9px; }
-        .weight-calc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
-        .weight-calc-grid button { min-height: 42px; border: 1px solid #d2ddd6; border-radius: 7px; background: #eef5f0; color: #1d2b24; font-size: 16px; font-weight: 700; cursor: pointer; }
-        .weight-calc-grid button:hover { background: #dcebe1; }
-        .weight-calc-grid .operator { background: #d9eee0; color: #205538; }
-        .weight-calc-grid .equals { background: #2C5E43; color: #fff; }
-        .weight-calc-grid .danger { background: #fff0ed; color: #b33a2b; }
-        .weight-calc-title { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; color:#2C5E43; font-weight:800; font-size:14px; }
-
         /* Menu System Styles */
         .menu-container { position: relative; display: inline-block; }
         .btn-menu-trigger { background: var(--primary); color: white; border: none; padding: 10px 15px; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 3px 0 #1a3d2b; }
@@ -411,21 +397,6 @@
                     <div class="summary-item"><span>Total Additional Kgs:</span> <strong id="gs-additional">0.000</strong></div>
                     <div class="summary-item" style="font-size: 1.2em; margin-top: 10px;"><span>Grand Total (Kg):</span> <strong id="gs-grand-total">0.000</strong></div>
                     <div class="summary-item" style="font-size: 1.2em; color: #a8e6cf;"><span>Grand Total (MTS):</span> <strong id="gs-grand-total-mts">0.000</strong></div>
-                </div>
-                <button type="button" id="weight-calculator-fab" class="exclude-export" aria-label="Calculator ဖွင့်ရန်၊ ဖိဆွဲ၍ ရွှေ့နိုင်သည်" title="Calculator (ဖိဆွဲ၍ ရွှေ့နိုင်သည်)"><span aria-hidden="true">＋−<br>×÷</span></button>
-                <div id="weight-calculator-panel" class="exclude-export" hidden>
-                    <div class="weight-calc-title"><span>＋ − × ÷ Calculator</span><button type="button" id="weight-calc-close" aria-label="Calculator ပိတ်ရန်" style="border:0;background:none;color:#777;font-size:18px;cursor:pointer;">×</button></div>
-                    <input id="weight-calc-display" class="weight-calc-display" type="text" value="0" readonly aria-label="Calculator result">
-                    <div class="weight-calc-grid">
-                        <button type="button" class="danger" data-calc-action="clear">C</button>
-                        <button type="button" class="danger" data-calc-action="backspace">⌫</button>
-                        <button type="button" class="operator" data-calc-value="%">%</button>
-                        <button type="button" class="operator" data-calc-value="÷">÷</button>
-                        <button type="button" data-calc-value="7">7</button><button type="button" data-calc-value="8">8</button><button type="button" data-calc-value="9">9</button><button type="button" class="operator" data-calc-value="×">×</button>
-                        <button type="button" data-calc-value="4">4</button><button type="button" data-calc-value="5">5</button><button type="button" data-calc-value="6">6</button><button type="button" class="operator" data-calc-value="−">−</button>
-                        <button type="button" data-calc-value="1">1</button><button type="button" data-calc-value="2">2</button><button type="button" data-calc-value="3">3</button><button type="button" class="operator" data-calc-value="+">+</button>
-                        <button type="button" data-calc-value="0" style="grid-column:span 2;">0</button><button type="button" data-calc-value=".">.</button><button type="button" class="equals" data-calc-action="equals">=</button>
-                    </div>
                 </div>
             </div>
 
@@ -2194,99 +2165,7 @@ Important Rules for Extraction:
             document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
             document.getElementById(tabName).style.display = "block";
             document.getElementById("btn-" + tabName).classList.add("active");
-            if (tabName !== 'weightTab') {
-                const calc = document.getElementById('weight-calculator-panel');
-                if (calc) calc.hidden = true;
-            }
         }
-
-        // Lightweight calculator scoped to Weight Details only. It never writes
-        // into app fields or local storage, so it cannot change report data.
-        (function initWeightCalculator() {
-            let expression = '';
-            let justEvaluated = false;
-            const display = () => document.getElementById('weight-calc-display');
-            const render = () => { const el = display(); if (el) el.value = expression || '0'; };
-            const isOperator = v => ['+','−','×','÷','%'].includes(v);
-            const append = value => {
-                if (justEvaluated && !isOperator(value)) expression = '';
-                justEvaluated = false;
-                if (value === '.') {
-                    const part = expression.split(/[+−×÷%]/).pop() || '';
-                    if (part.includes('.')) return;
-                    if (!part) expression += '0';
-                }
-                if (isOperator(value)) {
-                    if (!expression && value !== '−') return;
-                    if (isOperator(expression.slice(-1))) expression = expression.slice(0, -1);
-                }
-                expression += value; render();
-            };
-            const evaluate = () => {
-                if (!expression) return;
-                let exp = expression.replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-');
-                exp = exp.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
-                if (!/^[0-9+\-*/().\s]+$/.test(exp)) return;
-                try {
-                    const result = Function('"use strict"; return (' + exp + ')')();
-                    if (!Number.isFinite(result)) throw new Error('not finite');
-                    expression = String(Math.round(result * 1000000000) / 1000000000);
-                    justEvaluated = true; render();
-                } catch (e) { expression = ''; justEvaluated = true; const el = display(); if (el) el.value = 'Error'; }
-            };
-            const clear = () => { expression = ''; justEvaluated = false; render(); };
-            const backspace = () => { expression = expression.slice(0, -1); justEvaluated = false; render(); };
-            function bind() {
-                const fab = document.getElementById('weight-calculator-fab');
-                const panel = document.getElementById('weight-calculator-panel');
-                if (!fab || !panel) return;
-                let dragging = false, moved = false, suppressClick = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
-                fab.addEventListener('pointerdown', e => {
-                    dragging = true; moved = false; suppressClick = false;
-                    startX = e.clientX; startY = e.clientY;
-                    const rect = fab.getBoundingClientRect(); startLeft = rect.left; startTop = rect.top;
-                    fab.setPointerCapture?.(e.pointerId);
-                    e.preventDefault();
-                });
-                fab.addEventListener('pointermove', e => {
-                    if (!dragging) return;
-                    const dx = e.clientX - startX, dy = e.clientY - startY;
-                    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
-                    if (!moved) return;
-                    const maxLeft = Math.max(4, window.innerWidth - fab.offsetWidth - 4);
-                    const maxTop = Math.max(4, window.innerHeight - fab.offsetHeight - 4);
-                    const left = Math.min(maxLeft, Math.max(4, startLeft + dx));
-                    const top = Math.min(maxTop, Math.max(4, startTop + dy));
-                    fab.style.left = left + 'px'; fab.style.top = top + 'px';
-                    fab.style.right = 'auto'; fab.style.bottom = 'auto';
-                    e.preventDefault();
-                });
-                const stopDrag = e => {
-                    if (!dragging) return;
-                    dragging = false; suppressClick = moved;
-                    try { fab.releasePointerCapture?.(e.pointerId); } catch (ignore) {}
-                };
-                fab.addEventListener('pointerup', stopDrag);
-                fab.addEventListener('pointercancel', stopDrag);
-                fab.addEventListener('click', () => {
-                    if (suppressClick) { suppressClick = false; return; }
-                    panel.hidden = !panel.hidden; render();
-                });
-                document.getElementById('weight-calc-close')?.addEventListener('click', () => { panel.hidden = true; });
-                panel.querySelectorAll('[data-calc-value]').forEach(btn => btn.addEventListener('click', () => append(btn.dataset.calcValue)));
-                panel.querySelectorAll('[data-calc-action]').forEach(btn => btn.addEventListener('click', () => {
-                    const action = btn.dataset.calcAction;
-                    if (action === 'clear') clear(); else if (action === 'backspace') backspace(); else if (action === 'equals') evaluate();
-                }));
-                panel.addEventListener('keydown', e => {
-                    if (e.key === 'Escape') panel.hidden = true;
-                    if (e.key === 'Enter' || e.key === '=') evaluate();
-                });
-                render();
-            }
-            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind, { once: true });
-            else bind();
-        })();
 
 
         function ensureTallyTabColumns() {

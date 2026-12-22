@@ -2850,11 +2850,13 @@ Important Rules for Extraction:
 
         // Weight Detail and manual Average Weight values are Gross inputs.
         // VGM displays Gross for normal jobs or Net for In Bulk jobs.
-        // Gross MT remains a Gross-based Container Details value.
+        // Container Details Gross MT follows the displayed VGM Cargo Weight + Additional.
         function computeVgmWeights(ctnIndex) {
             const num = id => { const v = parseFloat(document.getElementById(id)?.value); return Number.isFinite(v) ? v : null; };
             const bags = num(`ctn-bagcount-${ctnIndex}`) ?? (parseFloat(document.getElementById(`ctn-bags-${ctnIndex}`)?.innerText) || 0);
-            const add = isAdditionalColumnVisible() ? (num(`ctn-addrem-${ctnIndex}`) ?? 0) : 0;
+            const directAdd = num(`ctn-addrem-${ctnIndex}`) ?? 0;
+            const overrideAdd = vgmOverrides[ctnIndex]?.Add;
+            const add = isAdditionalColumnVisible() ? (overrideAdd !== undefined ? (parseFloat(overrideAdd) || 0) : directAdd) : 0;
             const tarePerBag = num('tareWt') ?? num('sir-tare-weight') ?? 0;
             const avgInput = document.getElementById(`ctn-avg-gross-input-${ctnIndex}`);
             const grossInput = document.getElementById(`ctn-grossmt-${ctnIndex}`);
@@ -2869,7 +2871,7 @@ Important Rules for Extraction:
             else if (grossManualVal !== null) { grossCargo = Math.max(0, truncWt(grossManualVal * 1000 - add)); avgGross = bags > 0 ? truncWt(grossCargo / bags) : 0; source = 'gross-mt'; }
             avg = isVgmNetMode() ? Math.max(0, truncWt(avgGross - tarePerBag)) : avgGross;
             cargo = truncWt(bags * avg);
-            const grossMt = grossManualVal !== null ? grossManualVal : truncWt((grossCargo + add) / 1000);
+            const grossMt = grossManualVal !== null ? grossManualVal : truncWt((cargo + add) / 1000);
             return { bags, avg, avgGross, cargo, add, grossMt, source, grossManual: grossManualVal !== null, avgManual: avgManualGross !== null };
         }
 
@@ -3167,7 +3169,12 @@ Important Rules for Extraction:
         }
         
         function adjustCount(btn, amount, ctnIndex) { let inp = btn.parentElement.querySelector('.count-input'); inp.value = Math.max(0, (parseInt(inp.value) || 0) + amount); updateContainer(ctnIndex); }
-        function handleVgmInput(i, field, val) { if(!vgmOverrides[i]) vgmOverrides[i] = {}; vgmOverrides[i][field] = val; updateVGM(); }
+        function handleVgmInput(i, field, val) {
+            if(!vgmOverrides[i]) vgmOverrides[i] = {};
+            vgmOverrides[i][field] = val;
+            if (field === 'Add') refreshCtnAutoFields(i);
+            updateVGM();
+        }
         function toggleVgmEdit() { isVgmEditing = !isVgmEditing; if(!isVgmEditing) { localStorage.setItem('sgs_vgm_overrides', JSON.stringify(vgmOverrides)); calculateGrand(); } updateVGM(); }
 
         function highlightRow(row) {
@@ -6152,6 +6159,8 @@ Important Rules for Extraction:
     live.dref.update(upd).then(() => {
       keys.forEach(k => { live.inflight.delete(k); if (toPush[k] === null) delete live.base[k]; else live.base[k] = toPush[k]; });
       live.pushing = false; live.error = ''; persistBase(); updateBadge();
+      // Capture edits made while the Firebase write was in flight.
+      soon(120);
     }).catch(err => {
       keys.forEach(k => live.inflight.delete(k));
       live.pushing = false; live.error = (err && (err.code || err.message)) || 'error'; updateBadge();
@@ -6174,7 +6183,7 @@ Important Rules for Extraction:
     } catch (e) { console.warn('Team Live sync error:', e); }
     updateBadge();
   }
-  function soon(ms) { clearTimeout(live.timers.soon); live.timers.soon = setTimeout(syncNow, ms || 700); }
+  function soon(ms) { clearTimeout(live.timers.soon); live.timers.soon = setTimeout(syncNow, ms == null ? 120 : ms); }
 
   // ---------- connection ----------
   function getDb(url) {
@@ -6238,7 +6247,7 @@ Important Rules for Extraction:
       };
       qRef.on('value', onReq); live.handlers.push(() => qRef.off('value', onReq));
     }
-    live.timers.interval = setInterval(syncNow, 5000);
+    live.timers.interval = setInterval(syncNow, 1000);
     live.timers.tick = setInterval(renderModalIfOpen, 30000);
     updateBadge();
   }
@@ -6709,7 +6718,11 @@ Important Rules for Extraction:
   ['loadJobFromDB', 'createNewJob', 'clearAppData', 'importBackupFile'].forEach(n => wrap(n, guardLeave));
   ['updateSirPackage', 'addSirPackage', 'deleteSirPackage', 'toggleVgmEdit'].forEach(n => wrap(n, function (o, a) { const r = o.apply(this, a); if (live.cfg && !live.applying) soon(500); return r; }));
 
-  ['input', 'change'].forEach(evt => document.addEventListener(evt, e => { if (e.isTrusted) live.lastTyped = Date.now(); }, true));
+  ['input', 'change'].forEach(evt => document.addEventListener(evt, e => {
+    if (!e.isTrusted) return;
+    live.lastTyped = Date.now();
+    if (live.cfg && !live.applying && e.target && e.target.closest && (e.target.closest('#sgs-app') || e.target.closest('#sir-app'))) soon(120);
+  }, true));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(200); });
   window.addEventListener('online', () => soon(200));
 

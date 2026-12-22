@@ -119,19 +119,6 @@
         .tally-action-group.settings-group { background:#fffaf0; border-color:#f0dfb6; }
         @media (max-width:640px) { .tally-action-group .btn-add-col { flex:1 1 calc(50% - 8px); padding:9px 8px !important; font-size:12px !important; } .tally-action-group select { flex:1 1 100%; width:100%; } }
 
-        /* Team Live members are scoped to the shared Surveyor Notes Job. */
-        body.live-member-lock #master-nav { display: none !important; }
-        body.live-member-lock #mainMenu,
-        body.live-member-lock .btn-menu-trigger { display: none !important; }
-        body.live-member-lock #sgs-app { display: block !important; }
-        body.live-member-lock #sir-app,
-        body.live-member-lock #auto-gen-app,
-        body.live-member-lock #loadJobModal,
-        body.live-member-lock #searchModal,
-        body.live-member-lock #telegramSettingsModal { display: none !important; }
-        #live-member-leave-btn { display: none; position: fixed; top: 8px; right: 8px; z-index: 100001; border: 0; border-radius: 7px; padding: 9px 12px; background: #e67e22; color: #fff; font-weight: 700; font-size: 12px; box-shadow: 0 2px 6px rgba(0,0,0,.25); cursor: pointer; }
-        body.live-member-lock #live-member-leave-btn { display: block; }
-
         /* Menu System Styles */
         .menu-container { position: relative; display: inline-block; }
         .btn-menu-trigger { background: var(--primary); color: white; border: none; padding: 10px 15px; border-radius: 6px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 8px; box-shadow: 0 3px 0 #1a3d2b; }
@@ -5945,56 +5932,6 @@ Important Rules for Extraction:
     ready: false, pushing: false, applying: false, ended: false, online: true, error: '',
     presence: {}, lastEdit: null, lastTyped: 0, timers: {}, handlers: [] };
 
-  // A member session is intentionally narrower than an owner/ordinary session.
-  // This state is reconstructed from CFG_KEY after reload, so hiding the UI alone
-  // cannot be bypassed by opening a saved-job or settings function directly.
-  function isLiveMember() { return !!(live.cfg && live.cfg.owner === false); }
-  function memberJobNo() { return String(live.cfg && live.cfg.jobNo || '').trim(); }
-  function memberDenied(message) {
-    alert(message || 'Team Live Member သည် မျှဝေထားသော Job တစ်ခုတည်းကိုသာ အသုံးပြုနိုင်ပါသည်။');
-    return false;
-  }
-  function applyMemberLock() {
-    const locked = isLiveMember();
-    document.body.classList.toggle('live-member-lock', locked);
-    let leaveBtn = document.getElementById('live-member-leave-btn');
-    if (!leaveBtn) {
-      leaveBtn = document.createElement('button');
-      leaveBtn.id = 'live-member-leave-btn';
-      leaveBtn.type = 'button';
-      leaveBtn.textContent = '🚪 Live မှ ထွက်မည်';
-      leaveBtn.title = 'Team Live မှ ထွက်မည်';
-      leaveBtn.addEventListener('click', () => {
-        if (!isLiveMember()) return;
-        if (confirm('Team Live မှ ထွက်မလား? ဒီစက်ထဲက Data ကို ဆက်ထားပါမည်။')) leave(false);
-      });
-      document.body.appendChild(leaveBtn);
-    }
-    leaveBtn.style.display = locked ? 'block' : 'none';
-    const nav = document.getElementById('master-nav');
-    if (nav) nav.setAttribute('aria-hidden', locked ? 'true' : 'false');
-    if (locked) {
-      // Keep the shared Job view visible even if a stale app-switch state was
-      // restored before Team Live finished initializing.
-      document.getElementById('sgs-app')?.style.setProperty('display', 'block', 'important');
-      document.getElementById('sir-app')?.style.setProperty('display', 'none', 'important');
-      document.getElementById('auto-gen-app')?.style.setProperty('display', 'none', 'important');
-      const menu = document.getElementById('mainMenu'); if (menu) menu.classList.remove('show');
-      ['loadJobModal', 'searchModal', 'telegramSettingsModal'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
-      const job = document.getElementById('job-no-input');
-      if (job) {
-        if (memberJobNo() && job.value !== memberJobNo()) { job.value = memberJobNo(); job.setAttribute('value', memberJobNo()); }
-        job.readOnly = true; job.setAttribute('aria-readonly', 'true');
-      }
-    } else {
-      document.getElementById('master-nav')?.removeAttribute('aria-hidden');
-      const job = document.getElementById('job-no-input');
-      if (job) { job.readOnly = false; job.removeAttribute('aria-readonly'); }
-    }
-  }
-  window.__teamLiveIsMember = isLiveMember;
-  window.__teamLiveMemberJob = memberJobNo;
-
   const RULES_TEXT = `{
   "rules": {
     "sgs_jobs": { ".read": true, ".write": true },
@@ -6257,7 +6194,6 @@ Important Rules for Extraction:
   function start(cfg) {
     stopListeners();
     live.cfg = cfg; live.ended = false; live.ready = false; live.error = ''; live.remote = null;
-    applyMemberLock();
     live.db = getDb(cfg.url);
     live.ref = live.db.ref('sgs_live/' + cfg.key);
     live.dref = live.ref.child('data/' + cfg.token);   // private area: only holders of the token (owner + approved members)
@@ -6330,7 +6266,6 @@ Important Rules for Extraction:
     stopListeners();
     try { localStorage.removeItem(CFG_KEY); localStorage.removeItem(BASE_PREFIX + key); } catch (e) {}
     live.cfg = null; live.ready = false; live.presence = {}; live.base = {}; live.requests = {}; live.codes = {};
-    applyMemberLock();
     updateBadge(); renderModalIfOpen();
     if (!silent) alert('Team Live မှ ထွက်ပြီးပါပြီ။ ဒီစက်ထဲက Data ကို ဆက်ထားပါသည်။');
   }
@@ -6764,7 +6699,6 @@ Important Rules for Extraction:
     window[name] = function () { return fn.call(this, o, arguments); };
   }
   function guardLeave(o, args) {
-    if (isLiveMember()) return memberDenied('ဒီ Job ကို Team Live Owner က မျှဝေထားသောကြောင့် အခြား Job သို့ ပြောင်းခြင်း၊ New/Clear/Restore ပြုလုပ်ခြင်းကို ပိတ်ထားပါသည်။');
     if (live.cfg) {
       if (!confirm('Team Live Session ထဲမှာ ရှိနေပါသည်။ ဒီလုပ်ဆောင်ချက်က Team ၏ Data ကို ထပ်ရေးသွားနိုင်သဖြင့် Live မှ အရင်ထွက်ပါမည်။ ဆက်လုပ်မလား?')) {
         try { args[0] && args[0].target && (args[0].target.value = ''); } catch (e) {}
@@ -6780,31 +6714,6 @@ Important Rules for Extraction:
   wrap('scheduleCloudUpload', function (o, a) { if (live.cfg || live.visiting) return; return o.apply(this, a); });
   wrap('attachCloudListener', function (o, a) { if (live.cfg || live.visiting) return; return o.apply(this, a); });
   ['loadJobFromDB', 'createNewJob', 'clearAppData', 'importBackupFile'].forEach(n => wrap(n, guardLeave));
-  wrap('deleteJobFromDB', function (o, a) {
-    if (isLiveMember()) return memberDenied('Team Live Member သည် မျှဝေထားသော Job ကို ဖျက်ခြင်း သို့မဟုတ် အခြား Job ကို စီမံခြင်း မပြုနိုင်ပါ။');
-    return o.apply(this, a);
-  });
-  ['saveAsJobToDB', 'exportBackupFile'].forEach(n => wrap(n, function (o, a) {
-    if (isLiveMember()) return memberDenied('Team Live Member အတွက် Job အသစ်သိမ်းခြင်းနှင့် Backup ကို ပိတ်ထားပါသည်။');
-    return o.apply(this, a);
-  }));
-  ['openLoadModal', 'openSearchModal', 'openTelegramSettings'].forEach(n => wrap(n, function (o, a) {
-    if (isLiveMember()) return memberDenied('Team Live Member အတွက် Saved Jobs၊ Search နှင့် Settings ကို ပိတ်ထားပါသည်။');
-    return o.apply(this, a);
-  }));
-  wrap('toggleMainMenu', function (o, a) {
-    if (isLiveMember()) return false;
-    return o.apply(this, a);
-  });
-  wrap('switchApp', function (o, a) {
-    if (isLiveMember() && String(a[0]) !== 'sgs') {
-      applyMemberLock();
-      return memberDenied('Team Live Member သည် Surveyor Notes ၏ မျှဝေထားသော Job ကိုသာ အသုံးပြုနိုင်ပါသည်။');
-    }
-    const result = o.apply(this, a);
-    applyMemberLock();
-    return result;
-  });
   ['updateSirPackage', 'addSirPackage', 'deleteSirPackage', 'toggleVgmEdit'].forEach(n => wrap(n, function (o, a) { const r = o.apply(this, a); if (live.cfg && !live.applying) soon(500); return r; }));
 
   ['input', 'change'].forEach(evt => document.addEventListener(evt, e => { if (e.isTrusted) live.lastTyped = Date.now(); }, true));

@@ -413,6 +413,7 @@
                     </div>
                 </div>
             </div>
+            </div>
 
             <div id="vgmTab" class="tab-content">
                 <div class="card" style="background:#f8fbf9; border:1px solid #c8d6cf;">
@@ -5705,17 +5706,22 @@ Important Rules for Extraction:
   // 5. Smart Auto-Complete (<datalist>)
   // =========================================================================
   const acFields=['shipper-input','buyer-input','commodity-input','packing-input','inspection-place-input','vessel-input','destination-input','inspector-input'];
-  // Previous input values must not reappear as History suggestions.
   function initAC(){
-    try { localStorage.removeItem('sgs_ac_hist'); } catch (e) {}
+    const h=safeParseJSON(localStorage.getItem('sgs_ac_hist'),{});
     acFields.forEach(id=>{
-      const el=document.getElementById(id); if(!el)return;
-      el.removeAttribute('list'); el.setAttribute('autocomplete','off');
-      document.getElementById('dl-'+id)?.remove();
+      const el=document.getElementById(id);if(!el)return;
+      let dl=document.getElementById('dl-'+id);
+      if(!dl){dl=document.createElement('datalist');dl.id='dl-'+id;document.body.appendChild(dl);el.setAttribute('list',dl.id);}
+      dl.innerHTML=(h[id]||[]).map(v=>`<option value="${String(v).replace(/"/g,'&quot;')}"></option>`).join('');
     });
   }
   function saveAutoHistory(){
-    try { localStorage.removeItem('sgs_ac_hist'); } catch (e) {}
+    const h=safeParseJSON(localStorage.getItem('sgs_ac_hist'),{});
+    acFields.forEach(id=>{
+      const v=(document.getElementById(id)?.value||'').trim();
+      if(v.length>=2){const a=h[id]||[];if(!a.includes(v)){a.unshift(v);h[id]=a.slice(0,25);}}
+    });
+    localStorage.setItem('sgs_ac_hist',JSON.stringify(h));initAC();
   }
 
   // =========================================================================
@@ -5866,6 +5872,8 @@ Important Rules for Extraction:
   }
 
   function collectSuggestionsForInput(input) {
+    // Do not show previously entered values as History suggestions.
+    return [];
     const items = new Set();
 
     const listId = input.getAttribute('data-sn-list') || input.getAttribute('list');
@@ -6047,26 +6055,6 @@ Important Rules for Extraction:
   const live = { requests: {}, codes: {}, joining: null, dref: null, cfg: null, db: null, ref: null, remote: null, base: {}, inflight: new Set(),
     ready: false, pushing: false, applying: false, ended: false, online: true, error: '',
     presence: {}, lastEdit: null, lastTyped: 0, timers: {}, handlers: [] };
-
-  function isLiveMember() { return !!(live.cfg && live.cfg.owner === false); }
-  function applyLiveMemberMenu() {
-    const btn = document.querySelector('.btn-menu-trigger');
-    if (!btn) return;
-    if (!btn.__liveMenuOriginal) btn.__liveMenuOriginal = { text: btn.textContent, onclick: btn.onclick };
-    const menu = document.getElementById('mainMenu');
-    if (isLiveMember()) {
-      if (menu) menu.classList.remove('show');
-      btn.textContent = '🚪 Live မှ ထွက်မည်';
-      btn.setAttribute('aria-label', 'Team Live မှ ထွက်မည်');
-      btn.onclick = function () {
-        if (confirm('Team Live မှ ထွက်မလား? ဒီစက်ထဲက Data ကို ဆက်ထားပါမည်။')) leave(false);
-      };
-    } else {
-      btn.textContent = btn.__liveMenuOriginal.text;
-      btn.onclick = btn.__liveMenuOriginal.onclick;
-      btn.removeAttribute('aria-label');
-    }
-  }
 
   const RULES_TEXT = `{
   "rules": {
@@ -6295,6 +6283,8 @@ Important Rules for Extraction:
     live.dref.update(upd).then(() => {
       keys.forEach(k => { live.inflight.delete(k); if (toPush[k] === null) delete live.base[k]; else live.base[k] = toPush[k]; });
       live.pushing = false; live.error = ''; persistBase(); updateBadge();
+      // Capture edits made while the Firebase write was in flight.
+      soon(120);
     }).catch(err => {
       keys.forEach(k => live.inflight.delete(k));
       live.pushing = false; live.error = (err && (err.code || err.message)) || 'error'; updateBadge();
@@ -6317,7 +6307,7 @@ Important Rules for Extraction:
     } catch (e) { console.warn('Team Live sync error:', e); }
     updateBadge();
   }
-  function soon(ms) { clearTimeout(live.timers.soon); live.timers.soon = setTimeout(syncNow, ms || 700); }
+  function soon(ms) { clearTimeout(live.timers.soon); live.timers.soon = setTimeout(syncNow, ms == null ? 120 : ms); }
 
   // ---------- connection ----------
   function getDb(url) {
@@ -6330,7 +6320,6 @@ Important Rules for Extraction:
   function start(cfg) {
     stopListeners();
     live.cfg = cfg; live.ended = false; live.ready = false; live.error = ''; live.remote = null;
-    applyLiveMemberMenu();
     live.db = getDb(cfg.url);
     live.ref = live.db.ref('sgs_live/' + cfg.key);
     live.dref = live.ref.child('data/' + cfg.token);   // private area: only holders of the token (owner + approved members)
@@ -6382,7 +6371,7 @@ Important Rules for Extraction:
       };
       qRef.on('value', onReq); live.handlers.push(() => qRef.off('value', onReq));
     }
-    live.timers.interval = setInterval(syncNow, 5000);
+    live.timers.interval = setInterval(syncNow, 1000);
     live.timers.tick = setInterval(renderModalIfOpen, 30000);
     updateBadge();
   }
@@ -6403,10 +6392,11 @@ Important Rules for Extraction:
     stopListeners();
     try { localStorage.removeItem(CFG_KEY); localStorage.removeItem(BASE_PREFIX + key); } catch (e) {}
     live.cfg = null; live.ready = false; live.presence = {}; live.base = {}; live.requests = {}; live.codes = {};
-    applyLiveMemberMenu();
     updateBadge(); renderModalIfOpen();
     if (!silent) alert('Team Live မှ ထွက်ပြီးပါပြီ။ ဒီစက်ထဲက Data ကို ဆက်ထားပါသည်။');
   }
+
+  window.__teamLiveLeave = () => leave(false);
 
   function endedRemotely() {
     if (live.ended) return;
@@ -6854,7 +6844,11 @@ Important Rules for Extraction:
   ['loadJobFromDB', 'createNewJob', 'clearAppData', 'importBackupFile'].forEach(n => wrap(n, guardLeave));
   ['updateSirPackage', 'addSirPackage', 'deleteSirPackage', 'toggleVgmEdit'].forEach(n => wrap(n, function (o, a) { const r = o.apply(this, a); if (live.cfg && !live.applying) soon(500); return r; }));
 
-  ['input', 'change'].forEach(evt => document.addEventListener(evt, e => { if (e.isTrusted) live.lastTyped = Date.now(); }, true));
+  ['input', 'change'].forEach(evt => document.addEventListener(evt, e => {
+    if (!e.isTrusted) return;
+    live.lastTyped = Date.now();
+    if (live.cfg && !live.applying && e.target && e.target.closest && (e.target.closest('#sgs-app') || e.target.closest('#sir-app'))) soon(120);
+  }, true));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') soon(200); });
   window.addEventListener('online', () => soon(200));
 
@@ -6874,6 +6868,37 @@ Important Rules for Extraction:
       }
     }, 600);
   });
+})();
+</script>
+
+<script id="team-live-member-menu-ui-v2">
+(function () {
+  const CFG_KEY = 'sgs_live_cfg';
+  let originalText = null;
+  function update() {
+    const btn = document.querySelector('.btn-menu-trigger');
+    if (!btn) return;
+    const cfg = (() => { try { return JSON.parse(localStorage.getItem(CFG_KEY) || 'null'); } catch (e) { return null; } })();
+    const member = !!(cfg && cfg.owner === false && cfg.key && cfg.token);
+    if (originalText === null) originalText = btn.textContent;
+    if (member) {
+      btn.textContent = '🚪 Live မှ ထွက်မည်';
+      btn.setAttribute('aria-label', 'Team Live မှ ထွက်မည်');
+      btn.onclick = function (e) {
+        e.preventDefault(); e.stopPropagation();
+        if (confirm('Team Live မှ ထွက်မလား? ဒီစက်ထဲက Data ကို ဆက်ထားပါမည်။')) {
+          if (typeof window.__teamLiveLeave === 'function') window.__teamLiveLeave();
+        }
+      };
+    } else {
+      btn.textContent = originalText;
+      btn.removeAttribute('aria-label');
+      btn.setAttribute('onclick', 'toggleMainMenu()');
+      btn.onclick = null;
+    }
+  }
+  function start() { update(); setInterval(update, 500); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
 })();
 </script>
 </body>

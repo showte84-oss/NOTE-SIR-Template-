@@ -838,6 +838,10 @@ Important Rules for Extraction:
         }
         function restoreEmergencyDraftIfNewer() {
             try {
+                // During an active Team Live member session, Firebase is the source
+                // of truth. Never restore an older device-local draft over its snapshot.
+                const liveCfg = safeParseJSON(localStorage.getItem('sgs_live_cfg'), null);
+                if (liveCfg && liveCfg.owner === false && liveCfg.key && liveCfg.token) return false;
                 // A user-selected Saved Job must win over the in-progress draft during
                 // the one reload used to restore that job.
                 if (localStorage.getItem('sgs_skip_emergency_restore_once') === '1') {
@@ -6666,6 +6670,11 @@ Important Rules for Extraction:
       const data = { inputs: {}, tallies: {} };
       writeEntries(flat, data);
       localStorage.setItem('sgs_app_data_final', JSON.stringify(data));
+      // The joined Firebase snapshot must remain authoritative during reload.
+      try {
+        localStorage.removeItem(EMERGENCY_DRAFT_KEY);
+        localStorage.setItem('sgs_skip_emergency_restore_once', '1');
+      } catch (e) {}
       const cfg = { url: info.u, key: info.k, jobNo: info.j || '', name, owner: false, token, linkExp: info.e };
       localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
       localStorage.setItem(BASE_PREFIX + info.k, JSON.stringify(flat));

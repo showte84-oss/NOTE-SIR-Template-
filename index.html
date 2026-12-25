@@ -4100,7 +4100,7 @@ Important Rules for Extraction:
             if (!fileName) return; 
             if (!fileName.toLowerCase().endsWith('.xlsx')) fileName += ".xlsx";
             
-            let btn = document.getElementById('btn-excel-export');
+            let btn = document.getElementById('btn-excel-export') || document.createElement('button');
             let oldText = btn.innerHTML;
             btn.innerHTML = "⏳";
             

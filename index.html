@@ -6688,7 +6688,9 @@ Important Rules for Extraction:
         const rq = live.requests[id];
         if (!rq || !rq.pub) { alert('⚠️ ဒီတောင်းဆိုမှုမှာ Key မပါပါ — Member က Link ကို ပြန်ဖွင့်ပြီး ပြန်တောင်းပါ။'); return; }
         if (!hasCrypto()) { alert('⚠️ လုံခြုံစွာ ခွင့်ပြုရန် https (secure) ဖြင့် ဖွင့်ထားရပါမည်။'); return; }
-        await live.ref.child('grants/' + id).set(await makeGrant(rq.pub, live.cfg.token));
+        const grant = await makeGrant(rq.pub, live.cfg.token);
+        try { await live.ref.child('grants/' + id).remove(); } catch (e) {}
+        await live.ref.child('grants/' + id).set(grant);
         await live.ref.child('requests/' + id + '/status').set('approved');
       } else {
         await live.ref.child('requests/' + id + '/status').set('rejected');
@@ -6730,6 +6732,7 @@ Important Rules for Extraction:
     if (!confirm(`👥 Job [${info.j || ''}] ၏ Team Live Session သို့ ဝင်ခွင့် တောင်းမလား?\n\nOwner က လက်ခံမှသာ ဝင်နိုင်ပါမည်။ လက်ခံပြီးလျှင် ဒီစက်ထဲက လက်ရှိ Job ကို Saved Jobs ထဲ အရင်သိမ်းပြီး Team ၏ Data ဖြင့် အစားထိုးပါမည်။\n\n(Cancel နှိပ်ပါက ဒီစက်မှာ ဒီ Page ကို အသုံးပြုခွင့် ပိတ်ပါမည်၊ Owner လက်ခံမှ ပြန်ဖွင့်နိုင်ပါမည်)`)) { if (fromLink && !live.cfg) setBlocked(true); return; }
     let name = localStorage.getItem(NAME_KEY) || '';
     if (!name) { name = (prompt('သင့်နာမည် (Owner ကို ပြမည့်နာမည်):', '') || '').trim(); if (!name) return; localStorage.setItem(NAME_KEY, name); }
+    let step = 'meta';
     try {
       const db = getDb(info.u);
       const meta = (await db.ref('sgs_live/' + info.k + '/meta').once('value')).val();
@@ -6737,6 +6740,7 @@ Important Rules for Extraction:
       if (meta.linkExp === 0) { alert('🔒 ဒီ Link ကို ပိတ်ထားပါသည်။ ဖွင့်၍ မရပါ — Owner ထံမှ Link အသစ် တောင်းပါ။'); return; }
       if (meta.linkExp !== info.e) { alert('⚠️ ဒီ Link ကို Owner က အသစ်လဲထားပြီ။ Link အသစ် တောင်းပါ။'); return; }
       if (Date.now() > meta.linkExp) { alert('⏰ ဒီ Link သက်တမ်း ကုန်သွားပါပြီ။'); return; }
+      step = 'members';
       const memberState = (await db.ref('sgs_live/' + info.k + '/members/' + enc(CLOUD_DEVICE_ID)).once('value')).val();
       if (memberState && memberState.status === 'revoked') {
         setBlocked(true);
@@ -6749,6 +6753,11 @@ Important Rules for Extraction:
       const code = await verifyCode(pubStr);
       const dev = enc(CLOUD_DEVICE_ID);
       const base = 'sgs_live/' + info.k;
+      // A device that joined/left before still has an old grant + request on the server. The rules only allow
+      // creating them when absent, so clear this device's own stale ones first (deleting is allowed).
+      try { await db.ref(base + '/grants/' + dev).remove(); } catch (e) {}
+      try { await db.ref(base + '/requests/' + dev).remove(); } catch (e) {}
+      step = 'requests';
       await db.ref(base + '/requests/' + dev).set({ name, pub: pubStr, at: firebase.database.ServerValue.TIMESTAMP, status: 'pending' });
       const gRef = db.ref(base + '/grants/' + dev), sRef = db.ref(base + '/requests/' + dev + '/status');
       const j = live.joining = { info, name, db, dev, code, priv: kp.privateKey, status: 'pending', offs: [], timer: null };
@@ -6770,7 +6779,7 @@ Important Rules for Extraction:
       return true;
     } catch (e) {
       clearJoining();
-      alert('❌ Join မရပါ: ' + (e && e.message ? e.message : e) + '\n\nFirebase Rules ကို နောက်ဆုံး Rules အတိုင်း ပြင်ထားရန် လိုပါသည်။');
+      alert('❌ Join မရပါ [' + step + ']: ' + (e && e.message ? e.message : e) + '\n\nFirebase Rules ကို နောက်ဆုံး Rules အတိုင်း ပြင်ထားရန် လိုပါသည်။');
     }
   }
 

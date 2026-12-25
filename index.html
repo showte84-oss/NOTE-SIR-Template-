@@ -6510,6 +6510,7 @@ Important Rules for Extraction:
   async function leave(silent) {
     if (!live.cfg) return;
     const key = live.cfg.key;
+    const wasMember = !live.cfg.owner;
     if (!live.cfg.owner) {
       try { await live.dref.child('members/' + enc(CLOUD_DEVICE_ID)).set({ status: 'revoked', at: firebase.database.ServerValue.TIMESTAMP }); } catch (e) {}
     }
@@ -6518,7 +6519,13 @@ Important Rules for Extraction:
     try { localStorage.removeItem(CFG_KEY); localStorage.removeItem(BASE_PREFIX + key); } catch (e) {}
     live.cfg = null; live.ready = false; live.presence = {}; live.base = {}; live.requests = {}; live.codes = {};
     updateBadge(); renderModalIfOpen();
-    if (!silent) alert('Team Live မှ ထွက်ပြီးပါပြီ။ ဒီစက်ထဲက Data ကို ဆက်ထားပါသည်။');
+    if (!silent) {
+      if (wasMember) {
+        // A member who left must not keep using the app (menu / Load other jobs) on this device.
+        setBlocked(true);
+        showLock('blocked', 'Team Live မှ ထွက်ပြီးပါပြီ။ ဒီစက်မှာ Page ကို ဆက်အသုံးပြုခွင့် ပိတ်ထားပါသည်။ ပြန်ဝင်လိုလျှင် Owner ထံမှ Link အသစ် တောင်းပါ။');
+      } else alert('Team Live မှ ထွက်ပြီးပါပြီ။ ဒီစက်ထဲက Data ကို ဆက်ထားပါသည်။');
+    }
   }
 
   window.__teamLiveLeave = () => leave(false);

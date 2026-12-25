@@ -34,6 +34,12 @@
         .nav-btn.active { background: #2ecc71; color: #fff; border-color: #27ae60; box-shadow: 0 0 10px rgba(46, 204, 113, 0.5); }
         .app-wrapper { padding: 15px; padding-bottom: 40px; }
         :focus-visible { outline: 3px solid #145da0; outline-offset: 2px; }
+        .tally-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+        .tally-card-head h3 { flex: 1 1 auto; min-width: 0; }
+        .tally-lock-btn { flex: 0 0 auto; width: 40px; height: 40px; padding: 0; margin: 0; border: 1px solid #c8d6cf; border-radius: 10px; background: #f3f7f4; font-size: 20px; line-height: 1; cursor: pointer; }
+        .tally-lock-btn:active { transform: scale(.94); }
+        .tally-locked .tally-lock-btn { background: #fff3cd; border-color: #e0b84a; }
+        .tally-locked input:disabled { opacity: .72; background: #f1f1f1; }
         button:focus:not(:focus-visible), input:focus:not(:focus-visible), select:focus:not(:focus-visible), textarea:focus:not(:focus-visible) { outline: none; }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 
@@ -1475,6 +1481,9 @@ Important Rules for Extraction:
                     if (el.id.startsWith('ctn-grossmt-') && el.dataset.manual === '1') {
                         data.inputs[`${el.id}__manual`] = '1';
                     }
+                    if (el.id.startsWith('ctn-taremt-') && el.dataset.manual === '1') {
+                        data.inputs[`${el.id}__manual`] = '1';
+                    }
                 }
             });
             let noOfCtn = parseInt(document.getElementById('noOfCtn').value) || 1;
@@ -1546,6 +1555,7 @@ Important Rules for Extraction:
                         el.value = restoredValue; el.setAttribute('value', restoredValue); 
                         if (id.startsWith('ctn-avg-gross-input-') && data.inputs[`${id}__manual`] === '1') el.dataset.manual = '1';
                         if (id.startsWith('ctn-grossmt-') && data.inputs[`${id}__manual`] === '1') el.dataset.manual = '1';
+                        if (id.startsWith('ctn-taremt-') && data.inputs[`${id}__manual`] === '1') el.dataset.manual = '1';
                         if(id === 'job-date-actual') updateDateDisplay(el);
                     }
                 }
@@ -1553,6 +1563,12 @@ Important Rules for Extraction:
             if(data.photo) {
                 let previewImg = document.getElementById('marking-preview');
                 if (previewImg) { previewImg.src = data.photo; previewImg.style.display = 'block'; }
+                if (dataUrlBytes(data.photo) > MARKING_PHOTO_MAX_BYTES * 1.5) {
+                    compressStoredPhoto(data.photo).then(small => {
+                        const el = document.getElementById('marking-preview');
+                        if (el && small && small !== data.photo && el.src === data.photo) { el.src = small; saveToStorage(); }
+                    });
+                }
             }
             const containerSizeEl = document.getElementById('sizeOfContainer');
             if (containerSizeEl && !["20'", "40'"].includes(containerSizeEl.value)) {
@@ -2839,10 +2855,15 @@ Important Rules for Extraction:
             if(confirm(`Container ${index} ကို ဖျက်မှာ သေချာပါသလား?`)) { 
                 saveToStorage();
                 let data = safeParseJSON(localStorage.getItem('sgs_app_data_final'), { inputs: {}, tallies: {} });
-                let suffixes = ['ctn-truck-', 'ctn-no-input-', 'ctn-color-', 'ctn-tare-', 'ctn-bagcount-', 'ctn-com-', 'ctn-comp-', 'ctn-grossmt-', 'ctn-taremt-', 'ctn-seal-', 'ctn-key-', 'ctn-tallystr-', 'ctn-addrem-'];
+                let suffixes = ['ctn-truck-', 'ctn-no-input-', 'ctn-color-', 'ctn-tare-', 'ctn-bagcount-', 'ctn-com-', 'ctn-comp-', 'ctn-grossmt-', 'ctn-taremt-', 'ctn-seal-', 'ctn-key-', 'ctn-tallystr-', 'ctn-addrem-', 'ctn-avg-gross-input-', 'tally-lock-'];
+                const manualPrefixes = ['ctn-avg-gross-input-', 'ctn-grossmt-', 'ctn-taremt-'];
                 for(let i = index; i < noOfCtn; i++) {
                     let nextI = i + 1;
                     suffixes.forEach(s => { data.inputs[s + i] = data.inputs[s + nextI] || ''; });
+                    manualPrefixes.forEach(s => {
+                        if (data.inputs[`${s}${nextI}__manual`] !== undefined) data.inputs[`${s}${i}__manual`] = data.inputs[`${s}${nextI}__manual`];
+                        else delete data.inputs[`${s}${i}`+'__manual'];
+                    });
                     customColumns.forEach((_, colIdx) => { data.inputs[`ctn-dyn-${i}-${colIdx}`] = data.inputs[`ctn-dyn-${nextI}-${colIdx}`] || ''; });
                     data.tallies[i] = data.tallies[nextI] || 1;
                     for(let j=0; j<20; j++) { 
@@ -2856,6 +2877,7 @@ Important Rules for Extraction:
                     }
                 }
                 suffixes.forEach(s => delete data.inputs[s + noOfCtn]); 
+                manualPrefixes.forEach(s => delete data.inputs[`${s}${noOfCtn}__manual`]);
                 customColumns.forEach((_, colIdx) => delete data.inputs[`ctn-dyn-${noOfCtn}-${colIdx}`]);
                 delete data.tallies[noOfCtn]; delete vgmOverrides[noOfCtn]; 
                 noOfCtn--; data.inputs['noOfCtn'] = noOfCtn; select.value = noOfCtn;
@@ -3022,6 +3044,14 @@ Important Rules for Extraction:
             saveToStorage();
         }
 
+        function markManualTareMt(input) {
+            if (!input) return;
+            const idx = parseInt(String(input.id).replace('ctn-taremt-', ''), 10);
+            input.dataset.manual = input.value.trim() !== '' ? '1' : '0';
+            if (input.dataset.manual === '0' && idx) updateContainerTareMT(idx);   // cleared -> back to Auto
+            saveToStorage();
+        }
+
         function markManualGrossMt(input) {
             input.dataset.manual = input.value.trim() !== '' ? '1' : '0';
             updateVGM();
@@ -3184,7 +3214,7 @@ Important Rules for Extraction:
 			                    ${fixedHeadings[7] !== "" ? `<td><input type="time" lang="en-GB" id="ctn-com-${i}" style="min-width: 90px;" oninput="saveToStorage()"></td>` : ""}
 			                    ${fixedHeadings[8] !== "" ? `<td><input type="time" lang="en-GB" id="ctn-comp-${i}" style="min-width: 90px;" oninput="saveToStorage()"></td>` : ""}
 			                    ${fixedHeadings[9] !== "" ? `<td><input type="text" id="ctn-grossmt-${i}" style="min-width: 80px;" oninput="markManualGrossMt(this)"></td>` : ""}
-			                    ${fixedHeadings[10] !== "" ? `<td><input type="text" id="ctn-taremt-${i}" style="min-width: 80px; background:#f3f7f4; font-weight:600;" readonly title="Auto: Tare Weight Per Bag × Bags ÷ 1000"></td>` : ""}
+			                    ${fixedHeadings[10] !== "" ? `<td><input type="text" id="ctn-taremt-${i}" style="min-width: 80px; background:#f3f7f4; font-weight:600;" oninput="markManualTareMt(this)" title="Auto: Tare Weight Per Bag × Bags ÷ 1000 (ပြင်ရိုက်နိုင်သည်၊ ဖျက်လိုက်ရင် Auto ပြန်ဖြစ်မည်)"></td>` : ""}
 			                    ${fixedHeadings[11] !== "" ? `<td><input type="text" id="ctn-seal-${i}" style="min-width: 110px;" oninput="saveToStorage()"></td>` : ""}
 			                    ${fixedHeadings[12] !== "" ? `<td><input type="text" id="ctn-tallystr-${i}" style="min-width: 70px;" oninput="saveToStorage()"></td>` : ""}
 			                    ${fixedHeadings[13] !== "" ? `<td><input type="text" id="ctn-key-${i}" style="min-width: 70px;" oninput="saveToStorage()"></td>` : ""}
@@ -3200,8 +3230,12 @@ Important Rules for Extraction:
 
                 let initZero = formatWt(0);
 
-                weightArea.insertAdjacentHTML('beforeend', `<div class="card">
-                    <h3 id="ctn-tally-title-${i}">${titleStr}</h3>
+                weightArea.insertAdjacentHTML('beforeend', `<div class="card" id="tally-card-${i}">
+                    <div class="tally-card-head">
+                        <h3 id="ctn-tally-title-${i}">${titleStr}</h3>
+                        <button type="button" id="tally-lock-btn-${i}" class="tally-lock-btn exclude-export" onclick="toggleTallyLock(${i})" aria-pressed="false" title="Lock: ဒီ Container ရဲ့ Weight တွေကို ပြင်လို့မရအောင် ပိတ်မည်">🔓</button>
+                        <input type="hidden" id="tally-lock-${i}" value="0">
+                    </div>
                     <div class="form-group">
                         <label>Tally Percentage (%)</label>
                         <select id="ctn-percent-${i}" oninput="this.setAttribute('value', this.value); saveToStorage()">
@@ -3269,6 +3303,7 @@ Important Rules for Extraction:
             updateVGM(); 
             updateContainerAdditionalTotal();
             updateTallyTabTotals();
+            applyAllTallyLocks();
         }
 
         function handleCtnChange() { generateDynamicContent(); saveToStorage(); loadFromStorage(); }
@@ -3294,6 +3329,38 @@ Important Rules for Extraction:
             updateDateDisplay(el);
         }
         
+        // ---- Weight Details lock: a locked container's weights cannot be edited until it is unlocked ----
+        function isTallyLocked(ctnIndex) {
+            return document.getElementById(`tally-lock-${ctnIndex}`)?.value === '1';
+        }
+        function applyTallyLock(ctnIndex) {
+            const card = document.getElementById(`tally-card-${ctnIndex}`);
+            if (!card) return;
+            const locked = isTallyLocked(ctnIndex);
+            const list = document.getElementById(`tally-list-${ctnIndex}`);
+            if (list) list.querySelectorAll('input, button').forEach(el => { el.disabled = locked; });
+            card.querySelectorAll('button[onclick^="addTallyRow"]').forEach(el => { el.disabled = locked; });
+            card.classList.toggle('tally-locked', locked);
+            const btn = document.getElementById(`tally-lock-btn-${ctnIndex}`);
+            if (btn) {
+                btn.textContent = locked ? '🔒' : '🔓';
+                btn.setAttribute('aria-pressed', locked ? 'true' : 'false');
+                btn.title = locked ? 'Locked: နှိပ်ရင် Unlock လုပ်ပြီး ပြင်လို့ရမည်' : 'Lock: ဒီ Container ရဲ့ Weight တွေကို ပြင်လို့မရအောင် ပိတ်မည်';
+            }
+        }
+        function applyAllTallyLocks() {
+            const n = parseInt(document.getElementById('noOfCtn')?.value) || 0;
+            for (let i = 1; i <= n; i++) applyTallyLock(i);
+        }
+        function toggleTallyLock(ctnIndex) {
+            const el = document.getElementById(`tally-lock-${ctnIndex}`);
+            if (!el) return;
+            el.value = el.value === '1' ? '0' : '1';
+            el.setAttribute('value', el.value);
+            applyTallyLock(ctnIndex);
+            saveToStorage();
+        }
+
         function adjustCount(btn, amount, ctnIndex) { let inp = btn.parentElement.querySelector('.count-input'); inp.value = Math.max(0, (parseInt(inp.value) || 0) + amount); updateContainer(ctnIndex); }
         function handleVgmInput(i, field, val) {
             if(!vgmOverrides[i]) vgmOverrides[i] = {};
@@ -3475,6 +3542,7 @@ Important Rules for Extraction:
             const bagsEl = document.getElementById(`ctn-bagcount-${ctnIndex}`);
             const tareMtEl = document.getElementById(`ctn-taremt-${ctnIndex}`);
             if (!tareMtEl) return;
+            if (tareMtEl.dataset.manual === '1') return;   // user typed their own Tare MT
 
             const bagsRaw = (bagsEl?.value ?? '').trim();
             const bags = parseFloat(bagsRaw);
@@ -3597,11 +3665,51 @@ Important Rules for Extraction:
             if (cropper) { cropper.destroy(); cropper = null; }
         }
 
+        // The Marking photo is stored in several places (app data, emergency draft, saved jobs, cloud and
+        // Team Live), so keep it small: shrink quality first, then dimensions, until it fits the byte budget.
+        const MARKING_PHOTO_MAX_BYTES = 150 * 1024;
+        function dataUrlBytes(url) { const i = String(url).indexOf(','); return i < 0 ? 0 : Math.floor((String(url).length - i - 1) * 0.75); }
+        function compressCanvasToJpeg(canvas, maxBytes) {
+            let c = canvas, out = c.toDataURL('image/jpeg', 0.8);
+            for (let shrink = 0; shrink < 6; shrink++) {
+                for (const q of [0.8, 0.7, 0.6, 0.5, 0.42]) {
+                    out = c.toDataURL('image/jpeg', q);
+                    if (dataUrlBytes(out) <= maxBytes) return out;
+                }
+                if (Math.max(c.width, c.height) <= 480) break;
+                const n = document.createElement('canvas');
+                n.width = Math.max(1, Math.round(c.width * 0.85)); n.height = Math.max(1, Math.round(c.height * 0.85));
+                const ctx = n.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, n.width, n.height);
+                ctx.drawImage(c, 0, 0, n.width, n.height);
+                c = n;
+            }
+            return out;
+        }
+        function compressStoredPhoto(dataUrl) {
+            return new Promise(resolve => {
+                if (!dataUrl || dataUrlBytes(dataUrl) <= MARKING_PHOTO_MAX_BYTES * 1.5) { resolve(dataUrl); return; }
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const scale = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+                        const c = document.createElement('canvas');
+                        c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+                        const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+                        ctx.drawImage(img, 0, 0, c.width, c.height);
+                        const out = compressCanvasToJpeg(c, MARKING_PHOTO_MAX_BYTES);
+                        resolve(dataUrlBytes(out) < dataUrlBytes(dataUrl) ? out : dataUrl);
+                    } catch (e) { resolve(dataUrl); }
+                };
+                img.onerror = () => resolve(dataUrl);
+                img.src = dataUrl;
+            });
+        }
+
         function applyCrop() {
             if (!cropper) return;
-            let c = cropper.getCroppedCanvas({ maxWidth: 1000, maxHeight: 1000 });
+            let c = cropper.getCroppedCanvas({ maxWidth: 1000, maxHeight: 1000, fillColor: '#fff' });
             if (c) {
-                document.getElementById('marking-preview').src = c.toDataURL('image/jpeg', 0.8);
+                document.getElementById('marking-preview').src = compressCanvasToJpeg(c, MARKING_PHOTO_MAX_BYTES);
                 document.getElementById('marking-preview').style.display = 'block';
                 closeCropper();
                 saveToStorage();
@@ -5686,7 +5794,7 @@ Important Rules for Extraction:
   // =========================================================================
   const isoMap={A:10,B:12,C:13,D:14,E:15,F:16,G:17,H:18,I:19,J:20,K:21,L:23,M:24,N:25,O:26,P:27,Q:28,R:29,S:30,T:31,U:32,V:34,W:35,X:36,Y:37,Z:38};
   window.validateISO6346=function(v){
-    const c=String(v||'').trim().toUpperCase().replace(/[\s-]/g,'');
+    const c=String(v||'').trim().toUpperCase().replace(/[\s.,\-]/g,'');
     if(!c)return{empty:true,valid:true};
     if(!/^[A-Z]{4}\d{7}$/.test(c))return{valid:false,msg:'Format: ABCD1234567'};
     let s=0;for(let i=0;i<10;i++)s+=(i<4?isoMap[c[i]]:+c[i])*Math.pow(2,i);
@@ -5699,7 +5807,20 @@ Important Rules for Extraction:
     if(!b){b=document.createElement('div');el.parentElement.appendChild(b);}
     b.className='iso-badge exclude-export '+(r.valid?'iso-valid':'iso-invalid');b.textContent=r.msg;
   }
-  document.addEventListener('input',e=>{if(e.target&&e.target.id&&e.target.id.startsWith('ctn-no-input-')){e.target.value=e.target.value.toUpperCase();showISO(e.target);}});
+  document.addEventListener('input',e=>{
+    const t=e.target;
+    if(t&&t.id&&t.id.startsWith('ctn-no-input-')){
+      const up=t.value.toUpperCase();
+      if(t.value!==up){
+        // Uppercasing must not throw the caret to the end of the field.
+        let a=null,b=null;
+        try{a=t.selectionStart;b=t.selectionEnd;}catch(err){}
+        t.value=up;
+        try{if(a!==null)t.setSelectionRange(a,b);}catch(err){}
+      }
+      showISO(t);
+    }
+  });
   window.checkAllISO=function(){
     const n=parseInt(document.getElementById('noOfCtn')?.value)||1;let bad=[];
     for(let i=1;i<=n;i++){const el=document.getElementById('ctn-no-input-'+i);if(el){showISO(el);const r=validateISO6346(el.value);if(!r.empty&&!r.valid)bad.push('Row '+i+': '+el.value+' ('+r.msg+')');}}
@@ -6884,6 +7005,7 @@ Important Rules for Extraction:
 (function () {
   const CFG_KEY = 'sgs_live_cfg';
   let originalText = null;
+  let wasMember = false;
   function update() {
     const btn = document.querySelector('.btn-menu-trigger');
     if (!btn) return;
@@ -6900,11 +7022,14 @@ Important Rules for Extraction:
         }
       };
     } else {
-      btn.textContent = originalText;
-      btn.removeAttribute('aria-label');
-      btn.setAttribute('onclick', 'toggleMainMenu()');
-      btn.onclick = null;
+      if (wasMember) {
+        btn.textContent = originalText;
+        btn.removeAttribute('aria-label');
+        btn.onclick = null;
+        btn.setAttribute('onclick', 'toggleMainMenu()');
+      }
     }
+    wasMember = member;
   }
   function start() { update(); setInterval(update, 500); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true }); else start();
